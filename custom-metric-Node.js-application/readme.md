@@ -1,135 +1,287 @@
-## 🎛️ Instrumentation
-- Instrumentation refers to the process of adding monitoring capabilities to your applications, systems, or services.
-- This involves embedding/Writting code or using tools to collect metrics, logs, or traces that provide insights into how the system is performing.
+# Implementing Custom Metrics in a Node.js Application with Prometheus
 
-## 🎯 Purpose of Instrumentation:
-- **Visibility**: It helps you gain visibility into the internal state of your applications and infrastructure.
-- **Metrics Collection**: By collecting key metrics like CPU usage, memory consumption, request rates, error rates, etc., you can understand the health and performance of your system.
-- **Troubleshooting**: When something goes wrong, instrumentation allows you to diagnose the issue quickly by providing detailed insights.
+## Overview
 
-## ⚙️ How it Works:
-- **Code-Level Instrumentation**: You can add instrumentation directly in your application code to expose metrics. For example, in a `Node.js` application, you might use a library like prom-client to expose custom metrics.
+Modern applications require more than basic infrastructure monitoring. While CPU, memory, and network metrics are useful, they often do not provide deep visibility into how an application is actually behaving.
 
-## 📈 Instrumentation in Prometheus:
-- 📤 **Exporters**: Prometheus uses exporters to collect metrics from different systems. These exporters expose metrics in a format that Prometheus can scrape and store.
-    - **Node Exporter**: Collects system-level metrics from Linux/Unix systems.
-    - **MySQL Exporter (For MySQL Database)**:  Collects metrics from a MySQL database.
-    - **PostgreSQL Exporter (For PostgreSQL Database)**: Collects metrics from a PostgreSQL database.
-- 📊 **Custom Metrics**: You can instrument your application to expose custom metrics that are relevant to your specific use case. For example, you might track the number of user logins per minute.
+This project demonstrates how to **implement custom application metrics in a Node.js application** and expose them for monitoring using **Prometheus** in a Kubernetes environment.
 
-## 📈 Types of Metrics in Prometheus
-- 🔄️ **Counter**:
-    - A Counter is a cumulative metric that represents a single numerical value that only ever goes up. It is used for counting events like the number of HTTP requests, errors, or tasks completed.
-    - **Example**: Counting the number of times a container restarts in your Kubernetes cluster
-    - **Metric Example**: `kube_pod_container_status_restarts_total`
+Instead of relying only on exporters, this project focuses on **instrumenting the application itself** so that meaningful metrics can be collected directly from the application runtime.
 
-- 📏 **Gauge**:
-    - A Gauge is a metric that represents a single numerical value that can go up and down. It is typically used for things like memory usage, CPU usage, or the current number of active users.
-    - **Example**: Monitoring the memory usage of a container in your Kubernetes cluster.
-    - **Metric Example**: `container_memory_usage_bytes`
+The application exposes metrics through a `/metrics` endpoint, which is then scraped by Prometheus using **Kubernetes Service Discovery with ServiceMonitor**.
 
-- 📊 **Histogram**:
-    - A Histogram samples observations (usually things like request durations or response sizes) and counts them in configurable buckets.
-    - It also provides a sum of all observed values and a count of observations.
-    - **Example**: Measuring the response time of Kubernetes API requests in various time buckets.
-    - **Metric Example**: `apiserver_request_duration_seconds_bucket`
+---
 
-- 📝 Summary:
-    - Similar to a Histogram, a Summary samples observations and provides a total count of observations, their sum, and configurable quantiles (percentiles).
-    - **Example**: Monitoring the 95th percentile of request durations to understand high latency in your Kubernetes API.
-    - **Metric Example**: `apiserver_request_duration_seconds_sum`
+## What This Project Demonstrates
 
+This project helps understand how to:
 
-# 🎯 Project Objectives
-- 🛠️ **Implement Custom Metrics in Node.js Application**: Use the prom-client library to write and expose custom metrics in the Node.js application.
-- 🚨 **Set Up Alerts in Alertmanager**: Configure Alertmanager to send email notifications if a container crashes more than two times.
-- 📝 **Set Up Logging**: Implement logging on both application and cluster (node) logs for better observability using EFK stack(Elasticsearch, FluentBit, Kibana).
-- 📸 **Implement Distributed Tracing for Node.js Application**: Enhance observability by instrumenting the Node.js application for distributed tracing using Jaeger. enabling better performance monitoring and troubleshooting of complex, multi-service architectures.
+- Implement **custom metrics in a Node.js application**
+- Perform **application instrumentation**
+- Expose metrics through a **Prometheus-compatible endpoint**
+- Deploy the application on **Kubernetes**
+- Use **Prometheus ServiceMonitor** for service discovery
+- Visualize metrics such as HTTP request counts
+- Build the foundation for **alerting using Alertmanager**
 
-# 🏠 Architecture
-![Project Architecture](images/architecture.gif)
+---
 
-## 1) Write Custom Metrics
-- Please take a look at `day-4/application/service-a/index.js` file to learn more about custom metrics. below is the brief overview
-- **Express Setup**: Initializes an Express application and sets up logging with Morgan.
-- **Logging with Pino**: Defines a custom logging function using Pino for structured logging.
-- **Prometheus Metrics with prom-client**: Integrates Prometheus for monitoring HTTP requests using the prom-client library:
-    - `http_requests_total`: counter
-    - `http_request_duration_seconds`: histogram
-    - `http_request_duration_summary_seconds`: summary
-    - `node_gauge_example`: gauge for tracking async task duration
-### Basic Routes:
-- `/` : Returns a "Running" status.
-- `/healthy`: Returns the health status of the server.
-- `/serverError`: Simulates a 500 Internal Server Error.
-- `/notFound`: Simulates a 404 Not Found error.
-- `/logs`: Generates logs using the custom logging function.
-- `/crash`: Simulates a server crash by exiting the process.
-- `/example`: Tracks async task duration with a gauge.
-- `/metrics`: Exposes Prometheus metrics endpoint.
-- `/call-service-b`: To call service b & receive data from service b
+# Architecture
 
-## 2) dockerize & push it to the registry
-- To containerize the applications and push it to your Docker registry, run the following commands:
-```bash
-cd day-4
-
-# Dockerize microservice - a
-docker build -t <<NAME_OF_YOUR_REPO>>:<<TAG>> application/service-a/ 
-# or use abhishekf5/demoservice-a:v
-
-# Dockerize microservice - b
-docker build -t <<NAME_OF_YOUR_REPO>>:<<TAG>> application/service-b/ 
-
-or use the pre-built images
-- abhishekf5/demoservice-a:v
-- abhishekf5/demoservice-b:v
+The monitoring flow in this project looks like this:
 
 ```
-
-## 3) Kubernetes manifest
-- Review the Kubernetes manifest files located in `day-4/kubernetes-manifest`.
-- Apply the Kubernetes manifest files to your cluster by running:
-```bash
-kubectl create ns dev
-
-kubectl apply -k kubernetes-manifest/
+Node.js Application
+       │
+       │  (Custom Metrics Exposed via /metrics)
+       ▼
+Kubernetes Service
+       │
+       ▼
+ServiceMonitor (Prometheus Operator)
+       │
+       ▼
+Prometheus Server
+       │
+       ▼
+Metrics Visualization / Alerting
 ```
 
-## 4) Test all the endpoints
-- Open a browser and get the LoadBalancer DNS name & hit the DNS name with following routes to test the application:
-    - `/`
-    - `/healthy`
-    - `/serverError`
-    - `/notFound`
-    - `/logs`
-    - `/example`
-    - `/metrics`
-    - `/call-service-b`
-- Alternatively, you can run the automated script `test.sh`, which will automatically send random requests to the LoadBalancer and generate metrics:
-```bash
-./test.sh <<LOAD_BALANCER_DNS_NAME>>
+Prometheus periodically scrapes the `/metrics` endpoint from the Node.js application pods and stores the metrics in its time-series database.
+
+---
+
+# What is Instrumentation?
+
+**Instrumentation** is the process of adding monitoring capabilities directly inside application code.
+
+Instead of depending only on external monitoring tools, the application itself exposes important runtime information such as:
+
+- Number of requests
+- Request latency
+- Error counts
+- Resource usage
+- Business-level metrics
+
+Instrumentation helps answer questions like:
+
+- How many users are hitting an endpoint?
+- Which APIs are slow?
+- Are request volumes increasing or decreasing?
+- How frequently errors occur?
+
+Prometheus provides client libraries for multiple languages that make instrumentation straightforward.
+
+In this project, **Node.js is instrumented to expose metrics in Prometheus format**.
+
+---
+
+# Prometheus Metric Types
+
+Prometheus provides four primary metric types for collecting application data.
+
+## 1. Counter
+
+A **Counter** is a metric that only increases over time.
+
+It can never decrease.
+
+Common examples:
+
+- Total HTTP requests
+- Login attempts
+- Number of processed jobs
+- Total errors
+
+Example:
+
+```
+http_total_requests
 ```
 
-## 5) Configure Alertmanager
-- Review the Alertmanager configuration files located in `day-4/alerts-alertmanager-servicemonitor-manifest` but below is the brief overview
-    - Before configuring Alertmanager, we need credentials to send emails. For this project, we are using Gmail, but any SMTP provider like AWS SES can be used. so please grab the credentials for that.
-    - Open your Google account settings and search App password & create a new password & put the password in `day-4/alerts-alertmanager-servicemonitor-manifest/email-secret.yml`
-    - One last thing, please add your email id in the `day-4/alerts-alertmanager-servicemonitor-manifest/alertmanagerconfig.yml`
-- **HighCpuUsage**: Triggers a warning alert if the average CPU usage across instances exceeds 50% for more than 5 minutes.
-- **PodRestart**: Triggers a critical alert immediately if any pod restarts more than 2 times.
-- Apply the manifest files to your cluster by running:
-```bash
-kubectl apply -k alerts-alertmanager-servicemonitor-manifest/
-```
-- Wait for 4-5 minutes and then check the Prometheus UI to confirm that the custom metrics implemented in the Node.js application are available:
-    - `http_requests_total`: counter
-    - `http_request_duration_seconds`: histogram
-    - `http_request_duration_summary_seconds`: summary
-    - `node_gauge_example`: gauge for tracking async task duration
+This metric keeps increasing as requests are processed.
 
-## 6) Testing Alerts
-- To test the alerting system, manually crash the container more than 2 times to trigger an alert (email notification).
-- To crash the application container, hit the following endpoint
-- `<<LOAD_BALANCER_DNS_NAME>>/crash`
-- You should receive an email once the application container has restarted at least 3 times.
+---
+
+## 2. Gauge
+
+A **Gauge** represents a value that can increase or decrease.
+
+It is typically used for values that fluctuate.
+
+Examples:
+
+- Current memory usage
+- Number of active users
+- Queue size
+- CPU usage
+
+Gauges represent the **current state of a metric**.
+
+---
+
+## 3. Histogram
+
+A **Histogram** measures the distribution of values across predefined buckets.
+
+It is often used to track **latency and response time distributions**.
+
+Example use cases:
+
+- HTTP request duration
+- Database query latency
+- Job execution time
+
+Example question Histogram can answer:
+
+- How many requests completed under 5ms?
+- How many requests took longer than 500ms?
+
+---
+
+## 4. Summary
+
+A **Summary** is similar to a histogram but focuses on **quantile calculations**.
+
+It can answer questions like:
+
+- 50th percentile latency
+- 90th percentile latency
+- 99th percentile latency
+
+Summaries are useful when precise latency quantiles are needed.
+
+---
+
+# Project Setup
+
+## Application
+
+This project includes a **Node.js application** that exposes custom metrics.
+
+The application exposes a `/metrics` endpoint that Prometheus can scrape.
+
+Example endpoints:
+
+```
+/metrics
+/health
+/api
+```
+
+The `/metrics` endpoint returns metrics in **Prometheus text format**.
+
+---
+
+# Kubernetes Deployment
+
+The application is deployed on **Kubernetes using Kustomize**.
+
+After deployment, two pods run the application:
+
+```
+svc-a
+svc-b
+```
+
+Each pod exposes the `/metrics` endpoint.
+
+---
+
+# Prometheus Service Discovery
+
+Prometheus discovers application services using **ServiceMonitor**.
+
+A ServiceMonitor defines:
+
+- Target service
+- Label selectors
+- Metrics endpoint path
+- Scraping interval
+
+Example configuration concept:
+
+```
+path: /metrics
+selector: app=nodejs-metrics
+```
+
+Once applied, Prometheus automatically starts scraping the metrics.
+
+---
+
+# Verifying Metrics in Prometheus
+
+After deployment:
+
+1. Access the Prometheus UI
+2. Search for metrics such as:
+
+```
+http_total_requests
+```
+
+3. Run queries to visualize metrics
+4. Observe how metrics change as requests hit the application
+
+Prometheus then stores these metrics in its **time-series database**.
+
+---
+
+# Alerting Possibilities
+
+Once metrics are available in Prometheus, they can be used to create alerts.
+
+Example scenarios:
+
+- Too many failed HTTP requests
+- Request latency exceeding thresholds
+- Sudden spike in traffic
+- Application downtime
+
+Alerts can be configured using **Alertmanager**.
+
+---
+
+
+# Key Takeaways
+
+This project highlights the importance of **application-level observability**.
+
+Infrastructure monitoring alone cannot always explain what is happening inside an application. By implementing instrumentation and exposing custom metrics, developers and DevOps engineers gain deeper insight into application behavior.
+
+With Prometheus and Kubernetes, collecting and visualizing these metrics becomes seamless and scalable.
+
+---
+
+# Future Improvements
+
+Possible improvements for this project include:
+
+- Adding **Grafana dashboards**
+- Implementing **Alertmanager rules**
+- Adding **request latency histograms**
+- Tracking **error rates**
+- Integrating **distributed tracing**
+
+---
+
+# Technologies Used
+
+- Node.js
+- Prometheus
+- Kubernetes
+- Kustomize
+- Prometheus Operator
+- ServiceMonitor
+
+---
+
+# Conclusion
+
+Custom metrics allow teams to move beyond basic monitoring and gain deeper insight into application performance and behavior.
+
+By instrumenting applications and integrating them with Prometheus, organizations can build powerful observability systems that help detect issues early and maintain reliable production environments.
+
+---
+
